@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>浏览器内核版本检测</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --card: #ffffff;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --accent: #2563eb;
+      --accent-soft: #eff6ff;
+      --badge-green-bg: #ecfdf5;
+      --badge-green-text: #047857;
+      --badge-gray-bg: #f3f4f6;
+      --badge-gray-text: #4b5563;
+      --warn-bg: #fef3c7;
+      --warn-border: #f59e0b;
+      --warn-text: #92400e;
+      --mono-bg: #f9fafb;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0f172a;
+        --card: #1e293b;
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --border: #334155;
+        --accent: #60a5fa;
+        --accent-soft: rgba(59, 130, 246, 0.14);
+        --badge-green-bg: rgba(16, 185, 129, 0.16);
+        --badge-green-text: #34d399;
+        --badge-gray-bg: #334155;
+        --badge-gray-text: #cbd5e1;
+        --warn-bg: rgba(245, 158, 11, 0.15);
+        --warn-border: #d97706;
+        --warn-text: #fcd34d;
+        --mono-bg: #0f172a;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      padding: clamp(14px, 4vw, 32px);
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 540px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      padding: clamp(18px, 4.5vw, 28px);
+      box-shadow: 0 4px 24px rgba(0, 0, 0, 0.05);
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .title {
+      font-size: 17px;
+      font-size: clamp(16px, 3.8vw, 18px);
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .device-tag {
+      font-size: 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--badge-gray-bg);
+      color: var(--badge-gray-text);
+      white-space: nowrap;
+      font-weight: 500;
+    }
+
+    .noscript-box {
+      background: var(--warn-bg);
+      border: 1px solid var(--warn-border);
+      color: var(--warn-text);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      line-height: 1.6;
+    }
+
+    .noscript-box strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .hero {
+      background: var(--accent-soft);
+      border-radius: 12px;
+      padding: 16px;
+      padding: clamp(14px, 3.8vw, 20px);
+      margin-bottom: 14px;
+    }
+
+    .label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .kernel-name {
+      font-size: 22px;
+      font-size: clamp(20px, 5.2vw, 26px);
+      font-weight: 700;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+      word-break: break-word;
+    }
+
+    .kernel-sub {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      word-break: break-word;
+    }
+
+    .webview-box {
+      display: none;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      padding: clamp(13px, 3.5vw, 16px);
+      margin-bottom: 14px;
+    }
+
+    .webview-box.visible {
+      display: block;
+    }
+
+    .webview-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+
+    .status-pill {
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+
+    .status-pill.active {
+      background: var(--badge-green-bg);
+      color: var(--badge-green-text);
+    }
+
+    .status-pill.inactive {
+      background: var(--badge-gray-bg);
+      color: var(--badge-gray-text);
+    }
+
+    .webview-ver {
+      font-size: 18px;
+      font-size: clamp(17px, 4.4vw, 20px);
+      font-weight: 700;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      word-break: break-all;
+    }
+
+    .webview-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 4px;
+      line-height: 1.5;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 400px) {
+      .grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+
+    .item-val {
+      font-size: 14px;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .item-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 2px;
+      word-break: break-word;
+    }
+
+    .ua-wrap {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+    }
+
+    .ua-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+
+    .copy-btn {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    .copy-btn:active {
+      opacity: 0.7;
+    }
+
+    .ua-box {
+      background: var(--mono-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 12px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      word-break: break-all;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="header">
+      <h1 class="title">浏览器内核检测</h1>
+      <span class="device-tag" id="deviceTag">正在读取...</span>
+    </div>
+
+    <noscript>
+      <style>#deviceTag { display: none; }</style>
+      <div class="noscript-box">
+        <strong>当前查看器已禁用 JavaScript</strong>
+        安卓系统自带的「HTML 查看器」默认禁止执行网页脚本，因此无法读取内核及 Android WebView 版本号。请改用支持 JS 的浏览器或文件查看器（如 Chrome、Edge、Via、MT 管理器等）打开此文件。
+      </div>
+    </noscript>
+
+    <section class="hero">
+      <div class="label">当前渲染内核及版本</div>
+      <div class="kernel-name" id="kernelMain">—</div>
+      <div class="kernel-sub" id="kernelSub">—</div>
+    </section>
+
+    <section class="webview-box" id="webviewBox">
+      <div class="webview-top">
+        <span class="label" style="margin:0;">Android WebView 组件</span>
+        <span class="status-pill" id="wvStatus">—</span>
+      </div>
+      <div class="webview-ver" id="wvVersion">—</div>
+      <div class="webview-note" id="wvNote"></div>
+    </section>
+
+    <section class="grid">
+      <div class="item">
+        <div class="label">浏览器 / 宿主</div>
+        <div class="item-val" id="browserInfo">—</div>
+        <div class="item-sub" id="browserSub"></div>
+      </div>
+      <div class="item">
+        <div class="label">操作系统</div>
+        <div class="item-val" id="osInfo">—</div>
+        <div class="item-sub" id="osSub"></div>
+      </div>
+    </section>
+
+    <section class="ua-wrap">
+      <div class="ua-head">
+        <span class="label" style="margin:0;">User-Agent</span>
+        <button class="copy-btn" id="copyBtn" type="button">复制全部信息</button>
+      </div>
+      <div class="ua-box" id="uaText"></div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var hasRendered = false;
+      var cachedBrands = null;
+      var isBraveDetected = false;
+
+      function $(id) {
+        return document.getElementById(id);
+      }
+
+      function getSafeUA() {
+        try {
+          return String(navigator.userAgent || "");
+        } catch (e) {
+          return "";
+        }
+      }
+
+      function getSafeUAData() {
+        try {
+          return navigator.userAgentData || null;
+        } catch (e) {
+          return null;
+        }
+      }
+
+      function getSafeProtocol() {
+        try {
+          return String((window.location && window.location.protocol) || "");
+        } catch (e) {
+          return "";
+        }
+      }
+
+      function matchVer(regex, str) {
+        if (!str) return "";
+        var m = str.match(regex);
+        return m && m[1] ? m[1] : "";
+      }
+
+      function isReducedVersion(ver) {
+        return /^\d+\.0\.0\.0$/.test(ver);
+      }
+
+      function isGreaseBrand(brand) {
+        return /Not[\s./()_-]*A[\s./()_-]*Brand/i.test(brand);
+      }
+
+      function findBrandEntry(brandList, nameRegex, requireDot) {
+        if (!brandList || typeof brandList.length !== "number") return null;
+        for (var i = 0; i < brandList.length; i++) {
+          var item = brandList[i];
+          if (item && item.brand && nameRegex.test(String(item.brand))) {
+            var v = item.version ? String(item.version) : "";
+            if (!requireDot || (v && v.indexOf(".") !== -1)) {
+              return { brand: String(item.brand), version: v };
+            }
+          }
+        }
+        return null;
+      }
+
+      function findRealBrandFromHints(brandList) {
+        if (!brandList || typeof brandList.length !== "number") return null;
+        var genericSet = /^(Chromium|Android WebView)$/i;
+        var best = null;
+        for (var i = 0; i < brandList.length; i++) {
+          var item = brandList[i];
+          if (!item || !item.brand) continue;
+          var b = String(item.brand).trim();
+          if (!b || isGreaseBrand(b)) continue;
+          var v = item.version ? String(item.version) : "";
+          if (!genericSet.test(b)) {
+            if (!best || (v && v.indexOf(".") !== -1)) {
+              best = { brand: b, version: v };
+            }
+          }
+        }
+        return best;
+      }
+
+      function estimateChromiumMajorByFeatures() {
+        try {
+          if (typeof Object.groupBy === "function") return "≥ 117";
+          if (typeof Array.prototype.toSorted === "function") return "110 ~ 116";
+          if (typeof structuredClone === "function") return "98 ~ 109";
+          if (typeof String.prototype.replaceAll === "function") return "85 ~ 97";
+          if (typeof globalThis !== "undefined") return "71 ~ 84";
+        } catch (e) {}
+        return "";
+      }
+
+      function detectOS(ua, uaData) {
+        var platform = "";
+        try {
+          platform = (uaData && uaData.platform) ? String(uaData.platform) : "";
+        } catch (e) {}
+
+        var navPlatform = "";
+        var touchPoints = 0;
+        try {
+          navPlatform = String(navigator.platform || "");
+          touchPoints = Number(navigator.maxTouchPoints || 0);
+        } catch (e) {}
+
+        if (platform === "Android" || /Android/i.test(ua)) {
+          var ver = matchVer(/Android\s+([\d.]+)/i, ua);
+          return { name: "Android", version: ver, isAndroid: true, isMobile: true };
+        }
+        if (/iPhone|iPad|iPod/i.test(ua) || (platform === "macOS" && touchPoints > 1)) {
+          var rawIos = matchVer(/OS\s+([\d_]+)/i, ua);
+          return { name: "iOS / iPadOS", version: rawIos.replace(/_/g, "."), isAndroid: false, isMobile: true };
+        }
+        if (platform === "Windows" || /Windows NT/i.test(ua)) {
+          var nt = matchVer(/Windows NT\s+([\d.]+)/i, ua);
+          var winMap = { "10.0": "10 / 11", "6.3": "8.1", "6.2": "8", "6.1": "7" };
+          return { name: "Windows", version: winMap[nt] || nt, isAndroid: false, isMobile: false };
+        }
+        if (platform === "macOS" || /Mac OS X/i.test(ua)) {
+          var rawMac = matchVer(/Mac OS X\s+([\d_]+)/i, ua);
+          return { name: "macOS", version: rawMac.replace(/_/g, "."), isAndroid: false, isMobile: false };
+        }
+        if (platform === "Chrome OS" || /CrOS/i.test(ua)) {
+          return { name: "ChromeOS", version: "", isAndroid: false, isMobile: false };
+        }
+        if (/Linux/i.test(ua) || /Linux/i.test(platform) || /Linux/i.test(navPlatform)) {
+          var isArmTouch = touchPoints > 0 && /arm|aarch64/i.test(navPlatform);
+          return {
+            name: isArmTouch ? "Android (桌面模式 UA)" : "Linux",
+            version: "",
+            isAndroid: isArmTouch,
+            isMobile: isArmTouch
+          };
+        }
+        return { name: platform || "未知系统", version: "", isAndroid: false, isMobile: /Mobile/i.test(ua) };
+      }
+
+      function detectJSBridgeHost() {
+        try {
+          if (window.wx && (window.__wxjs_environment || window.WeixinJSBridge)) return "微信 (WeChat)";
+          if (window.AlipayJSBridge) return "支付宝";
+          if (window.dd && window.dd.version) return "钉钉";
+          if (window.tt && window.tt.miniProgram) return "抖音 / 字节宿主";
+          if (window.ReactNativeWebView) return "React Native 应用";
+          if (window.flutter_inappwebview) return "Flutter InAppWebView 应用";
+          if (window._cordovaNative || window.cordova) return "Cordova 混合应用";
+        } catch (e) {}
+        return "";
+      }
+
+      function detectBrowser(ua, os, brandList, protocol) {
+        var subNotes = [];
+        if (protocol === "file:" || protocol === "content:") {
+          subNotes.push("本地文件 (" + protocol + ")");
+        }
+
+        // 1. 优先识别明确在 UA 中带有自身标识的 App 容器与桌面/移动浏览器
+        var specificRules = [
+          // 安卓 / 移动端 App 内置 WebView 宿主
+          ["微信 (WeChat)", /MicroMessenger\/([\d.]+)/i],
+          ["企业微信", /wxwork\/([\d.]+)/i],
+          ["手机 QQ", /QQ\/([\d.]+)/i],
+          ["支付宝", /AlipayClient\/([\d.]+)/i],
+          ["钉钉", /DingTalk\/([\d.]+)/i],
+          ["飞书", /(?:Lark|Feishu)\/([\d.]+)/i],
+          ["抖音", /(?:BytedanceWebview|aweme)[\/\s]([\d.]+)/i],
+          ["小红书", /xhsdiscover\/([\d.]+)/i],
+          ["哔哩哔哩", /BiliApp\/([\d.]+)/i],
+          ["知乎", /ZhihuHybrid\/([\d.]+)/i],
+          ["酷安", /CoolMarket\/([\d.]+)/i],
+          ["微博", /Weibo__([\d.]+)/i],
+          ["淘宝", /AliApp\(TB\/([\d.]+)/i],
+          ["京东", /jdapp[;/]([\d.]+)/i],
+          ["百度 App", /baiduboxapp\/([\d.]+)/i],
+          ["系统 HTML 查看器", /HTMLViewer\/([\d.]+)/i],
+
+          // PC 与移动端主流及国产浏览器真实标识
+          ["Microsoft Edge", /Edg(?:A|iOS)?\/([\d.]+)/i],
+          ["Opera", /(?:OPR|Opera)\/([\d.]+)/i],
+          ["Vivaldi", /Vivaldi\/([\d.]+)/i],
+          ["Yandex Browser", /YaBrowser\/([\d.]+)/i],
+          ["Samsung Internet", /SamsungBrowser\/([\d.]+)/i],
+          ["小米浏览器", /MiuiBrowser\/([\d.]+)/i],
+          ["华为浏览器", /HuaweiBrowser\/([\d.]+)/i],
+          ["OPPO 浏览器", /HeyTapBrowser\/([\d.]+)/i],
+          ["vivo 浏览器", /VivoBrowser\/([\d.]+)/i],
+          ["夸克浏览器", /Quark(?:PC)?\/([\d.]+)/i],
+          ["UC 浏览器", /(?:UCBrowser|UBrowser)\/([\d.]+)/i],
+          ["QQ 浏览器", /(?:MQQBrowser|QQBrowser)\/([\d.]+)/i],
+          ["搜狗高速浏览器", /MetaSr(?:\s([\d.]+))?/i],
+          ["猎豹安全浏览器", /LBBROWSER/i],
+          ["傲游浏览器", /(?:Maxthon|MxBrowser)\/([\d.]+)/i],
+          ["2345 加速浏览器", /2345Explorer\/([\d.]+)/i],
+          ["360 浏览器", /(?:360SE|360EE|QIHU)/i],
+          ["DuckDuckGo", /DuckDuckGo\/([\d.]+)/i],
+          ["Via 浏览器", /Via\/([\d.]+)/i],
+          ["Alook 浏览器", /Alook\/([\d.]+)/i],
+          ["Kiwi Browser", /Kiwi\/([\d.]+)/i],
+          ["狐猴浏览器", /Lemur\/([\d.]+)/i],
+          ["Mozilla Firefox", /(?:Firefox|FxiOS)\/([\d.]+)/i]
+        ];
+
+        for (var i = 0; i < specificRules.length; i++) {
+          var m = ua.match(specificRules[i][1]);
+          if (m) {
+            return {
+              name: specificRules[i][0],
+              version: m[1] || "",
+              sub: subNotes.join(" · ")
+            };
+          }
+        }
+
+        // 2. Brave 浏览器检测（PC 与 Android 端 Brave 默认隐藏 UA 标识，需通过 navigator.brave 或 Client Hints 识别）
+        var hintReal = findRealBrandFromHints(brandList);
+        if (isBraveDetected || (hintReal && /Brave/i.test(hintReal.brand))) {
+          var braveVer = (hintReal && /Brave/i.test(hintReal.brand)) ? hintReal.version : "";
+          return {
+            name: "Brave Browser",
+            version: braveVer,
+            sub: subNotes.concat(["识别自 Brave 隐私探针 / Client Hints"]).join(" · ")
+          };
+        }
+
+        // 3. 通过 Client Hints (userAgentData.brands / fullVersionList) 获取真实浏览器品牌
+        // 在 PC 与 Android 端可区分 Google Chrome、Microsoft Edge、Opera、Vivaldi 等与纯 Chromium / Android WebView
+        if (hintReal) {
+          var brandMap = {
+            "Google Chrome": "Google Chrome",
+            "Microsoft Edge": "Microsoft Edge",
+            "Opera": "Opera",
+            "Vivaldi": "Vivaldi",
+            "Brave": "Brave Browser",
+            "Samsung Internet": "Samsung Internet",
+            "Yandex": "Yandex Browser"
+          };
+          var displayName = brandMap[hintReal.brand] || hintReal.brand;
+          return {
+            name: displayName,
+            version: hintReal.version || "",
+            sub: subNotes.concat(["识别自 Client Hints"]).join(" · ")
+          };
+        }
+
+        // 4. 检测宿主 App 注入的 JSBridge
+        var bridgeHost = detectJSBridgeHost();
+        if (bridgeHost) {
+          return {
+            name: bridgeHost,
+            version: "",
+            sub: subNotes.concat(["识别自页面 JSBridge"]).join(" · ")
+          };
+        }
+
+        // 5. 判断是否为未修改 UA 的 Android WebView 壳应用 / 壳浏览器（如 Via、X浏览器、MT管理器、系统HTML查看器等）
+        var wvBrand = findBrandEntry(brandList, /Android WebView/i, false);
+        var hasWvFlag = /;\s*wv/i.test(ua) || (/Version\/\d+\.\d+/i.test(ua) && /Chrome\/[\d.]+/i.test(ua));
+        if (os.isAndroid && (wvBrand || hasWvFlag)) {
+          subNotes.push("宿主未在 UA 中写入 App 名称");
+          return {
+            name: "Android WebView 宿主应用",
+            version: "",
+            sub: subNotes.join(" · ")
+          };
+        }
+
+        // 6. 基础 Chrome / Chromium / Safari 回退
+        var chromeVer = matchVer(/(?:Chrome|CriOS)\/([\d.]+)/i, ua);
+        if (chromeVer) {
+          var hasChromiumBrand = findBrandEntry(brandList, /^Chromium$/i, false);
+          var isPureChromium = hasChromiumBrand && !hintReal;
+          return {
+            name: isPureChromium ? "Chromium 浏览器" : "Google Chrome",
+            version: chromeVer,
+            sub: subNotes.join(" · ")
+          };
+        }
+
+        var safariVer = matchVer(/Version\/([\d.]+).*Safari/i, ua);
+        if (safariVer || (/Safari\//i.test(ua) && !/Chrome|Chromium/i.test(ua))) {
+          return {
+            name: "Apple Safari",
+            version: safariVer,
+            sub: subNotes.join(" · ")
+          };
+        }
+
+        return {
+          name: "未知浏览器",
+          version: "",
+          sub: subNotes.join(" · ")
+        };
+      }
+
+      function detectKernel(ua, os, brandList) {
+        var isIOS = os.name.indexOf("iOS") === 0;
+        var webkitVer = matchVer(/AppleWebKit\/([\d.]+)/i, ua);
+
+        if (isIOS && webkitVer) {
+          return {
+            engine: "WebKit",
+            version: webkitVer,
+            sub: "iOS 系统 WebKit 渲染引擎"
+          };
+        }
+
+        var chromiumVer = matchVer(/(?:Chrome|Chromium|CriOS)\/([\d.]+)/i, ua);
+        var chBrandDot = findBrandEntry(brandList, /^(Chromium|Google Chrome|Microsoft Edge|Android WebView)$/i, true);
+        var chBrandAny = findBrandEntry(brandList, /^(Chromium|Google Chrome|Microsoft Edge|Android WebView)$/i, false);
+
+        if (chBrandDot && chBrandDot.version && (!chromiumVer || isReducedVersion(chromiumVer))) {
+          chromiumVer = chBrandDot.version;
+        } else if (!chromiumVer && chBrandAny && chBrandAny.version) {
+          chromiumVer = chBrandAny.version;
+        }
+
+        if (chromiumVer && !/Edge\/[\d.]+/i.test(ua)) {
+          return {
+            engine: "Blink",
+            version: chromiumVer,
+            sub: "Chromium " + chromiumVer + (webkitVer ? " · AppleWebKit/" + webkitVer : "")
+          };
+        }
+
+        if (/Gecko\/\d+/i.test(ua) && !/like Gecko/i.test(ua)) {
+          var geckoVer = matchVer(/rv:([\d.]+)/i, ua) || matchVer(/Firefox\/([\d.]+)/i, ua);
+          return {
+            engine: "Gecko",
+            version: geckoVer || "未知",
+            sub: geckoVer ? "Gecko / Firefox " + geckoVer : "Mozilla Gecko"
+          };
+        }
+
+        var edgeHtmlVer = matchVer(/Edge\/([\d.]+)/i, ua);
+        if (edgeHtmlVer) {
+          return {
+            engine: "EdgeHTML",
+            version: edgeHtmlVer,
+            sub: "Microsoft EdgeHTML " + edgeHtmlVer
+          };
+        }
+
+        var tridentVer = matchVer(/Trident\/([\d.]+)/i, ua);
+        if (tridentVer) {
+          return {
+            engine: "Trident",
+            version: tridentVer,
+            sub: "MSHTML / Trident " + tridentVer
+          };
+        }
+
+        if (webkitVer) {
+          var est = os.isAndroid ? estimateChromiumMajorByFeatures() : "";
+          return {
+            engine: "WebKit / Blink",
+            version: webkitVer,
+            sub: "AppleWebKit/" + webkitVer + (est ? " · 推断 Chromium " + est : "")
+          };
+        }
+
+        return { engine: "未知内核", version: "", sub: "无法从 UA 识别" };
+      }
+
+      function detectAndroidWebView(ua, os, brandList) {
+        if (!os.isAndroid) return null;
+
+        var isWv = false;
+        var reasons = [];
+
+        // 1. Client Hints 中的 "Android WebView" 品牌标识（即使部分壳浏览器去掉了 UA 中的 ; wv，此项仍会暴露）
+        var wvBrand = findBrandEntry(brandList, /Android WebView/i, false);
+        if (wvBrand) {
+          isWv = true;
+          reasons.push("Client Hints (Android WebView)");
+        }
+
+        // 2. 标准 UA 中的 "; wv" 标记
+        if (/;\s*wv/i.test(ua)) {
+          isWv = true;
+          reasons.push("UA wv 标识");
+        }
+
+        // 3. 部分 App / HTML 查看器保留的 Version/4.0 + Chrome/ 结构
+        if (/Version\/\d+\.\d+/i.test(ua) && /Chrome\/[\d.]+/i.test(ua) && !/SamsungBrowser/i.test(ua)) {
+          isWv = true;
+          reasons.push("WebView 容器标识 (Version/4.0)");
+        }
+
+        // 4. 已知 App 内置 WebView 容器或 JSBridge
+        if (/(?:HTMLViewer|HtmlReader|MicroMessenger|wxwork|QQ\/|AlipayClient|DingTalk|Lark|Feishu|Weibo__|BytedanceWebview|baiduboxapp|xhsdiscover|BiliApp|CoolMarket)/i.test(ua)) {
+          isWv = true;
+          reasons.push("App 内置 WebView 宿主");
+        } else if (detectJSBridgeHost()) {
+          isWv = true;
+          reasons.push("App JSBridge 环境");
+        }
+
+        // 提取 Android WebView / 底层 Chromium 版本号
+        var wvVersion = "";
+        var chFull = findBrandEntry(brandList, /^(Android WebView|Chromium)$/i, true);
+        var uaChrome = matchVer(/(?:Chrome|Chromium)\/([\d.]+)/i, ua);
+
+        if (chFull && chFull.version) {
+          wvVersion = chFull.version;
+        } else if (uaChrome) {
+          wvVersion = uaChrome;
+        } else if (wvBrand && wvBrand.version) {
+          wvVersion = wvBrand.version;
+        } else {
+          var wk = matchVer(/AppleWebKit\/([\d.]+)/i, ua);
+          var estMajor = estimateChromiumMajorByFeatures();
+          if (wk && estMajor) {
+            wvVersion = "Chromium " + estMajor + " (AppleWebKit/" + wk + ")";
+          } else if (wk) {
+            wvVersion = "AppleWebKit/" + wk;
+          }
+        }
+
+        var tbsVer = matchVer(/TBS\/([\d.]+)/i, ua);
+        var xwebVer = matchVer(/XWEB\/([\d.]+)/i, ua);
+        var extra = [];
+        if (tbsVer) extra.push("腾讯 TBS/" + tbsVer);
+        if (xwebVer) extra.push("XWEB/" + xwebVer);
+
+        if (isWv) {
+          var noteText = "识别依据：" + reasons.join(" · ");
+          if (extra.length) noteText += " · " + extra.join(" · ");
+          return {
+            isWebView: true,
+            version: wvVersion || "无法读取具体版本号",
+            note: noteText
+          };
+        }
+
+        return {
+          isWebView: false,
+          version: wvVersion ? wvVersion + "（独立浏览器）" : "未在 WebView 中运行",
+          note: "当前为独立 Android 浏览器（自带完整渲染内核，非调用系统 WebView）"
+        };
+      }
+
+      function render(brandList) {
+        try {
+          if (brandList) cachedBrands = brandList;
+          var activeBrands = cachedBrands;
+
+          var ua = getSafeUA();
+          var uaData = getSafeUAData();
+          var protocol = getSafeProtocol();
+
+          var uaEl = $("uaText");
+          if (uaEl) uaEl.textContent = ua || "(空)";
+
+          var os = detectOS(ua, uaData);
+          var browser = detectBrowser(ua, os, activeBrands, protocol);
+          var kernel = detectKernel(ua, os, activeBrands);
+          var wv = detectAndroidWebView(ua, os, activeBrands);
+
+          var isMobile = os.isMobile;
+          try {
+            if (uaData && typeof uaData.mobile === "boolean") {
+              isMobile = uaData.mobile;
+            }
+          } catch (e) {}
+
+          if ($("deviceTag")) {
+            $("deviceTag").textContent = isMobile ? "Mobile 移动端" : "PC 桌面端";
+          }
+          if ($("kernelMain")) {
+            $("kernelMain").textContent = kernel.version ? (kernel.engine + " " + kernel.version) : kernel.engine;
+          }
+          if ($("kernelSub")) {
+            $("kernelSub").textContent = kernel.sub;
+          }
+          if ($("browserInfo")) {
+            $("browserInfo").textContent = browser.version ? (browser.name + " " + browser.version) : browser.name;
+          }
+          if ($("browserSub")) {
+            $("browserSub").textContent = browser.sub || "";
+          }
+          if ($("osInfo")) {
+            $("osInfo").textContent = os.version ? (os.name + " " + os.version) : os.name;
+          }
+
+          var wvBox = $("webviewBox");
+          if (wvBox) {
+            if (wv) {
+              wvBox.className = "webview-box visible";
+              var statusEl = $("wvStatus");
+              if (statusEl) {
+                statusEl.textContent = wv.isWebView ? "WebView 环境" : "独立浏览器";
+                statusEl.className = "status-pill " + (wv.isWebView ? "active" : "inactive");
+              }
+              if ($("wvVersion")) $("wvVersion").textContent = wv.version;
+              if ($("wvNote")) $("wvNote").textContent = wv.note;
+            } else {
+              wvBox.className = "webview-box";
+            }
+          }
+
+          hasRendered = true;
+        } catch (err) {
+          if ($("deviceTag")) $("deviceTag").textContent = "部分受限";
+          if ($("kernelMain")) $("kernelMain").textContent = "检测异常";
+          if ($("kernelSub")) $("kernelSub").textContent = String(err && err.message ? err.message : err);
+        }
+      }
+
+      function init() {
+        var initialBrands = null;
+        var uaData = getSafeUAData();
+        try {
+          if (uaData && uaData.brands) {
+            initialBrands = uaData.brands;
+          }
+        } catch (e) {}
+
+        render(initialBrands);
+
+        // 异步检测 Brave 浏览器（PC 与 Android 均支持）
+        try {
+          if (navigator.brave && typeof navigator.brave.isBrave === "function") {
+            navigator.brave.isBrave().then(function (res) {
+              if (res) {
+                isBraveDetected = true;
+                render(cachedBrands);
+              }
+            }, function () {});
+          }
+        } catch (e) {}
+
+        // 异步获取高熵 Client Hints，穿透 UA 缩减拿到真实浏览器品牌及 4 段完整版本号
+        try {
+          if (uaData && typeof uaData.getHighEntropyValues === "function") {
+            uaData.getHighEntropyValues(["fullVersionList"]).then(function (res) {
+              if (res && res.fullVersionList && res.fullVersionList.length) {
+                render(res.fullVersionList);
+              }
+            }, function () {});
+          }
+        } catch (e) {}
+
+        var copyBtn = $("copyBtn");
+        if (copyBtn && !copyBtn._bound) {
+          copyBtn._bound = true;
+          copyBtn.onclick = function () {
+            var lines = [
+              "内核版本: " + ($("kernelMain") ? $("kernelMain").textContent : "") + " (" + ($("kernelSub") ? $("kernelSub").textContent : "") + ")",
+              "浏览器/宿主: " + ($("browserInfo") ? $("browserInfo").textContent : ""),
+              "操作系统: " + ($("osInfo") ? $("osInfo").textContent : "")
+            ];
+            var wvBox = $("webviewBox");
+            if (wvBox && wvBox.className.indexOf("visible") !== -1) {
+              lines.push("Android WebView: " + ($("wvVersion") ? $("wvVersion").textContent : "") + " [" + ($("wvStatus") ? $("wvStatus").textContent : "") + "]");
+            }
+            lines.push("User-Agent: " + getSafeUA());
+            var text = lines.join("\n");
+
+            function markCopied() {
+              copyBtn.textContent = "已复制";
+              setTimeout(function () {
+                copyBtn.textContent = "复制全部信息";
+              }, 1500);
+            }
+
+            try {
+              if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+                navigator.clipboard.writeText(text).then(markCopied, fallbackCopy);
+                return;
+              }
+            } catch (e) {}
+
+            function fallbackCopy() {
+              try {
+                var ta = document.createElement("textarea");
+                ta.value = text;
+                ta.style.position = "fixed";
+                ta.style.opacity = "0";
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand("copy");
+                document.body.removeChild(ta);
+                markCopied();
+              } catch (err) {
+                copyBtn.textContent = "复制受限";
+              }
+            }
+            fallbackCopy();
+          };
+        }
+      }
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+      } else {
+        init();
+      }
+      window.addEventListener("load", function () {
+        if (!hasRendered) init();
+      });
+      setTimeout(function () {
+        if (!hasRendered) init();
+      }, 300);
+    })();
+  </script>
+</body>
+</html>
